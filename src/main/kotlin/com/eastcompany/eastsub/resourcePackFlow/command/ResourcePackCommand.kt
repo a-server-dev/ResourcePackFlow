@@ -19,6 +19,7 @@ class ResourcePackCommand(
     private val addonCommand = AddonCommand(plugin)
     private val downloadCommand = DownloadCommand(plugin)
     private val safeLoadCommand = SafeLoadCommand(plugin)
+    private val packHostCommand = PackHostCommand(plugin)
 
     override fun onCommand(
         sender: CommandSender,
@@ -41,6 +42,7 @@ class ResourcePackCommand(
             "addon" -> addonCommand.execute(sender, args)
             "download" -> downloadCommand.execute(sender)
             "safe" -> safeLoadCommand.execute(sender, args)
+            "host" -> packHostCommand.execute(sender, args)
             "help" -> {
                 val page = args.getOrNull(1)?.toIntOrNull()
                 help.send(sender, page)
@@ -473,6 +475,9 @@ class ResourcePackCommand(
             // 6. addons フォルダの変更を Wiki のアドオン一覧に反映
             plugin.addonWiki?.publishSoon()
 
+            // 7. pack-host の変更と addons フォルダの変更を、PlugWiki の配布に反映
+            plugin.packHost.syncSoon(force = true)
+
             sender.sendMessage(
                 "${ChatColor.GREEN}[ResourcePackFlow] 設定・HTTPサーバー・Geminiの再読み込みが完了しました。"
             )
@@ -536,9 +541,18 @@ class ResourcePackCommand(
                 commands += "addon"
             }
 
+            if (sender.hasPermission(PackHostCommand.PERMISSION)) {
+                commands += "host"
+            }
+
             return commands.filter {
                 it.startsWith(args[0], ignoreCase = true)
             }
+        }
+
+        // /resourcepack host <...>
+        if (args.size > 1 && args[0].equals("host", ignoreCase = true)) {
+            return packHostCommand.complete(sender, args)
         }
 
         // /resourcepack addon <...>

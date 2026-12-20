@@ -10,6 +10,7 @@ import com.eastcompany.eastsub.resourcePackFlow.gui.PlayerSettingsGui
 import com.eastcompany.eastsub.resourcePackFlow.http.PackHttpServer
 import com.eastcompany.eastsub.resourcePackFlow.listener.PackLoadMonitor
 import com.eastcompany.eastsub.resourcePackFlow.listener.PlayerJoinListener
+import com.eastcompany.eastsub.resourcePackFlow.pack.PackHost
 import com.eastcompany.eastsub.resourcePackFlow.pack.ResourcePackManager
 import com.eastcompany.eastsub.resourcePackFlow.wiki.AddonWikiPublisher
 import com.eastcompany.eastsub.resourcePackFlow.wiki.PlugWikiClient
@@ -26,6 +27,10 @@ class ResourcePackFlow : JavaPlugin() {
         private set
 
     lateinit var packHttpServer: PackHttpServer
+        private set
+
+    /** パックを PlugWiki から配るか、自分の Web サーバーで配るか */
+    lateinit var packHost: PackHost
         private set
 
     lateinit var playerSettingsManager: PlayerSettingsManager
@@ -77,6 +82,7 @@ class ResourcePackFlow : JavaPlugin() {
 
         // 4. リソースパックマネージャー初期化
         resourcePackManager = ResourcePackManager(this)
+        packHost = PackHost(this)
 
         // 5. コマンド・イベントリスナーの登録
         registerCommandsAndListeners()
@@ -87,6 +93,10 @@ class ResourcePackFlow : JavaPlugin() {
 
         // 7. 同じサーバーに PlugWiki があれば、jar の wiki/ のページ (説明・更新履歴) を送る
         wiki = PlugWikiClient(this, config.getString("wiki-root", name) ?: name).also { it.publishResources() }
+
+        // 7-2. pack.zip と追加パックを PlugWiki に渡して配ってもらう (pack-host が self なら何もしない)。
+        //      PlugWiki の読み込みが終わってから送るよう、最初のティックまで待つ
+        server.scheduler.runTask(this, Runnable { packHost.syncSoon(force = true) })
 
         // 8. アドオン一覧のページも送り、設定が変わったら送り直す
         addonWiki = AddonWikiPublisher(this).also {
@@ -190,6 +200,10 @@ class ResourcePackFlow : JavaPlugin() {
 
         if (::gachaMain.isInitialized) {
             gachaMain.shutdown()
+        }
+
+        if (::packHost.isInitialized) {
+            packHost.shutdown()
         }
 
         wiki?.close()

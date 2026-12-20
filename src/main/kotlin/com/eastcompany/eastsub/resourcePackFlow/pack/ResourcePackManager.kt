@@ -54,6 +54,9 @@ class ResourcePackManager(
                         plugin.logger.info("追加パック: ${addons.joinToString(", ") { it.id }}")
                     }
 
+                    // 作り直したパックを PlugWiki に送る (裏で送る。送り終わるまでは自分の Web サーバーで配る)
+                    plugin.packHost.syncSoon(force = true)
+
                     return BuildResult(
                         sha1 = hash,
                         size = size
@@ -143,25 +146,33 @@ class ResourcePackManager(
             return false
         }
 
-        if (!plugin.packHttpServer.ensureRunning()) {
-            player.sendMessage("§c[ResourcePackFlow] リソースパック配信サーバーを起動できませんでした。")
-            return false
+        val packHost = plugin.packHost
+
+        // PlugWiki から配れているパックがあれば、自分の Web サーバーが無くても送れる
+        val canUsePlugWiki = packHost.mode != PackHostMode.SELF &&
+                packHost.hostedIfUnchanged(PackHost.BASE_FILE, packFile) != null
+
+        // 自分の Web サーバーの URL (PlugWiki に送れていないパックに使う)
+        val selfRoot = if (plugin.packHttpServer.ensureRunning()) {
+            plugin.configManager.selectPackUrl(player)?.trimEnd('/')?.takeIf { it.isNotBlank() }
+        } else {
+            null
         }
 
-        val baseUrl = plugin.configManager.selectPackUrl(player)
-        if (baseUrl.isNullOrBlank()) {
+        if (selfRoot == null && !canUsePlugWiki) {
             player.sendMessage("§c[ResourcePackFlow] リソースパック配信用URLを取得できませんでした。")
+            plugin.logger.warning("リソースパックを送信できません: 自分の Web サーバーを使えず、PlugWiki からも配れていません。")
             return false
         }
-        val root = baseUrl.trimEnd('/')
 
         val allAddons = addonPacks.listAddons()
         val included = allAddons.filter { addonPacks.isEnabled(player.uniqueId, it.id) }
 
         // 送るパック: 追加パック → 本体 の順。
         // 後から送ったパックほど上に重なるため、本体を最後にして本体の内容を優先させる。
-        val packs = included.map { PackToSend(it.packUuid, "$root/addons/${it.id}.zip", it.file, it.id) } +
-                PackToSend(AddonPackManager.BASE_PACK_UUID, "$root/pack.zip", packFile, "本体")
+        val packs = included.map {
+            PackToSend(it.packUuid, PackHost.addonFileName(it.id), selfRoot?.let { r -> "$r/addons/${it.id}.zip" }, it.file, it.id)
+        } + PackToSend(AddonPackManager.BASE_PACK_UUID, PackHost.BASE_FILE, selfRoot?.let { "$it/pack.zip" }, packFile, "本体")
 
         // 取り外す候補: このプラグインが送り得る全パック + 前回送ったパック
         // (重ね順をそろえるため、送るパックも一度外してから送り直す。
@@ -174,15 +185,32 @@ class ResourcePackManager(
 
         // SHA-1 の計算はファイルが大きいと重いので非同期で行い、送信はメインスレッドで行う
         plugin.server.scheduler.runTaskAsynchronously(plugin, Runnable {
-            val hashes = packs.associate { pack ->
-                pack.uuid to runCatching { hexToBytes(addonPacks.sha1Of(pack.file)) }
+            var needsSync = false
+
+            val resolved = packs.mapNotNull { pack ->
+                val sha1 = runCatching { addonPacks.sha1Of(pack.file) }
                     .onFailure { plugin.logger.warning("SHA-1の計算に失敗したため、ハッシュなしで送信します (${pack.label}): ${it.message}") }
                     .getOrNull()
+
+                // PlugWiki が同じ中身を配っていれば、その URL と SHA-1 を使う
+                val hosted = sha1?.let { packHost.hostedFor(pack.fileName, it) }
+                if (hosted == null && packHost.mode != PackHostMode.SELF) needsSync = true
+
+                val url = hosted?.url ?: pack.selfUrl
+                if (url == null) {
+                    plugin.logger.warning("リソースパック (${pack.label}) の URL がないため送れません。")
+                    return@mapNotNull null
+                }
+
+                ResolvedPack(pack, url, (hosted?.sha1 ?: sha1)?.let { hexToBytes(it) }, hosted != null)
             }
+
+            // PlugWiki にまだ無い・中身が古いパックがあれば、裏で送っておく (次から PlugWiki の URL になる)
+            if (needsSync) packHost.syncSoon()
 
             plugin.server.scheduler.runTask(plugin, Runnable {
                 if (!player.isOnline) return@Runnable
-                sendPacks(player, packs, hashes, toRemove)
+                sendPacks(player, resolved, toRemove)
             })
         })
 
@@ -191,9 +219,19 @@ class ResourcePackManager(
 
     private data class PackToSend(
         val uuid: UUID,
-        val url: String,
+        /** PlugWiki での名前 (pack.zip / <追加パックのID>.zip) */
+        val fileName: String,
+        /** 自分の Web サーバーの URL (使えなければ null) */
+        val selfUrl: String?,
         val file: File,
         val label: String
+    )
+
+    private data class ResolvedPack(
+        val pack: PackToSend,
+        val url: String,
+        val hash: ByteArray?,
+        val fromPlugWiki: Boolean
     )
 
     /** プレイヤーごとに、前回送ったパックID（含めない設定にしたパックを外すため） */
@@ -201,20 +239,21 @@ class ResourcePackManager(
 
     private fun sendPacks(
         player: Player,
-        packs: List<PackToSend>,
-        hashes: Map<UUID, ByteArray?>,
+        packs: List<ResolvedPack>,
         toRemove: Set<UUID>
     ) {
         toRemove.forEach { player.removeResourcePack(it) }
 
-        for (pack in packs) {
-            plugin.logger.info("Resource pack URL for ${player.name} (${pack.label}): ${pack.url}")
-            player.addResourcePack(pack.uuid, pack.url, hashes[pack.uuid], null, false)
+        for (resolved in packs) {
+            val pack = resolved.pack
+            val source = if (resolved.fromPlugWiki) "PlugWiki" else "自分"
+            plugin.logger.info("Resource pack URL for ${player.name} (${pack.label}, $source): ${resolved.url}")
+            player.addResourcePack(pack.uuid, resolved.url, resolved.hash, null, false)
         }
 
-        sentPacks[player.uniqueId] = packs.map { it.uuid }.toSet()
+        sentPacks[player.uniqueId] = packs.map { it.pack.uuid }.toSet()
 
-        val addonCount = packs.size - 1
+        val addonCount = packs.count { it.pack.uuid != AddonPackManager.BASE_PACK_UUID }
         val message = if (addonCount > 0) {
             "§e[リソースパック] リソースパックを送信しました。(追加パック $addonCount 件)"
         } else {

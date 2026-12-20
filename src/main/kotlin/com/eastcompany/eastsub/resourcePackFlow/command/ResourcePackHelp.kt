@@ -266,6 +266,19 @@ class ResourcePackHelp {
             )
         }
 
+        if (sender.hasPermission(PackHostCommand.PERMISSION)) {
+            sender.sendMessage("")
+
+            sender.sendMessage(
+                "${org.bukkit.ChatColor.YELLOW}/resourcepack host [send]"
+            )
+
+            sender.sendMessage(
+                "${org.bukkit.ChatColor.GRAY}" +
+                        "パックを PlugWiki と自分の Web サーバーのどちらから配っているか (URL・SHA-1) を表示します。send で PlugWiki に送り直します。"
+            )
+        }
+
         if (sender.hasPermission(AddonCommand.PERMISSION)) {
             sender.sendMessage("")
 

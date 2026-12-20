@@ -1,6 +1,7 @@
 package com.eastcompany.eastsub.resourcePackFlow.command
 
 import com.eastcompany.eastsub.resourcePackFlow.ResourcePackFlow
+import com.eastcompany.eastsub.resourcePackFlow.pack.PackHost
 import net.md_5.bungee.api.chat.ClickEvent
 import net.md_5.bungee.api.chat.HoverEvent
 import net.md_5.bungee.api.chat.TextComponent
@@ -28,16 +29,22 @@ class DownloadCommand(
             return
         }
 
-        if (!plugin.packHttpServer.ensureRunning()) {
-            sender.sendMessage("${ChatColor.RED}[ResourcePackFlow] リソースパック配信サーバーを起動できませんでした。")
-            return
+        val packHost = plugin.packHost
+
+        // 適用時と同じく、LAN内の人にはLAN側のURLを渡す (PlugWiki から配れていないパックに使う)
+        val root = if (plugin.packHttpServer.ensureRunning()) {
+            plugin.configManager.selectPackUrl(sender)?.trimEnd('/')?.takeIf { isWebUrl(it) }
+        } else {
+            null
         }
 
-        // 適用時と同じく、LAN内の人にはLAN側のURLを渡す
-        val root = plugin.configManager.selectPackUrl(sender)?.trimEnd('/')
+        // PlugWiki から配っていればその URL、無ければ自分の Web サーバーの URL
+        fun urlOf(fileName: String, file: File, selfPath: String): String? =
+            packHost.hostedIfUnchanged(fileName, file)?.url?.takeIf { isWebUrl(it) } ?: root?.let { "$it/$selfPath" }
 
         // http(s) 以外のURLをクリック先に入れるとクライアントがメッセージを読めない
-        if (root == null || !isWebUrl(root)) {
+        val baseUrl = urlOf(PackHost.BASE_FILE, packFile, "pack.zip")
+        if (baseUrl == null) {
             sender.sendMessage("${ChatColor.RED}[ResourcePackFlow] ダウンロード用URLを取得できませんでした。")
             return
         }
@@ -49,13 +56,14 @@ class DownloadCommand(
             label = "${ChatColor.GREEN}[基本パック]",
             details = sizeText(packFile.length()),
             description = emptyList(),
-            url = "$root/pack.zip"
+            url = baseUrl
         )
 
         val manager = plugin.resourcePackManager.addonPacks
         val addons = manager.listAddons()
 
         for (addon in addons) {
+            val url = urlOf(PackHost.addonFileName(addon.id), addon.file, "addons/${addon.id}.zip") ?: continue
             val info = plugin.addonSettingsManager.get(addon.id)
 
             val state = if (manager.isEnabled(sender.uniqueId, addon.id)) {
@@ -69,7 +77,7 @@ class DownloadCommand(
                 label = "${ChatColor.AQUA}[${colorize(info.name)}${ChatColor.AQUA}]",
                 details = "${sizeText(addon.size)} $state",
                 description = info.description.map { colorize(it) },
-                url = "$root/addons/${addon.id}.zip"
+                url = url
             )
         }
 

@@ -45,12 +45,21 @@ import java.util.logging.Level;
  * wiki.close();
  * </pre>
  *
- * PlugWiki: https://github.com/Eigorians/PlugWiki
+ * zip（リソースパックなど）を PlugWiki に配ってもらうこともできる（PlugWiki 1.2.3 から）。
+ * <pre>
+ * wiki.putDownload("pack.zip", packFile).thenAccept(d -&gt; {
+ *     if (d == null) return;                     // PlugWiki が無い → 自分で配る
+ *     packUrl = d.url();                         // 中身が変わると URL の ?v= も変わる
+ *     packHash = HexFormat.of().parseHex(d.sha1());
+ * }).exceptionally(e -&gt; { ... 自分で配る ... ; return null; });
+ * </pre>
+ *
+ * PlugWiki: https://github.com/a-server-dev/PlugWiki
  */
 public final class PlugWikiClient implements AutoCloseable {
 
     /** このファイルの版。PlugWiki の /download/PlugWikiClient.java と比べて古ければ取り直す */
-    public static final String VERSION = "4";
+    public static final String VERSION = "5";
 
     private static final String API = "com.eastcompany.eastsub.plugWiki.api.PlugWikiApi";
     private static final String RESOURCE_DIR = "wiki/";
@@ -198,6 +207,99 @@ public final class PlugWikiClient implements AutoCloseable {
     public String fileUrl(String name) {
         Object r = invoke("fileUrl", new Class<?>[]{String.class}, fullName(name));
         return r instanceof String s ? s : null;
+    }
+
+    // ---- zip の配布（PlugWiki 1.2.3 から） ----
+
+    /**
+     * PlugWiki が配っている zip。
+     *
+     * @param server    送ったサーバーの ID（PlugWiki の config.yml の server-id）
+     * @param name      プラグイン名/ファイル名.zip
+     * @param url       ダウンロードの URL（?v= に SHA-1 の頭が付く。中身が変わると変わる）
+     * @param sha1      SHA-1（16 進 40 文字）。リソースパックを送るときのハッシュに使う
+     * @param size      バイト数
+     * @param updatedAt 置いた日時
+     */
+    public record Download(String server, String name, String url, String sha1, long size, java.time.Instant updatedAt) {
+    }
+
+    /** PlugWiki があり、zip の配布に対応しているか（古い PlugWiki なら false） */
+    public boolean isDownloadAvailable() {
+        Object p = provider();
+        if (p == null) return false;
+        try {
+            p.getClass().getMethod("putDownload", String.class, Path.class);
+            return true;
+        } catch (NoSuchMethodException e) {
+            return false;
+        }
+    }
+
+    /**
+     * zip を PlugWiki に渡して配ってもらう。同じ名前なら入れ替える。
+     * PlugWiki の downloads/&lt;サーバー ID&gt;/&lt;プラグイン名&gt;/&lt;ファイル名&gt; に置かれ、/dl/ で配られる。
+     * ファイルを写す（中継モードならメインの Wiki へ送る）ので、裏のスレッドで行い、すぐ戻る。
+     * 渡したファイルは、終わるまで消したり書き換えたりしない。
+     *
+     * @param file ファイル名（例: "pack.zip"）。英数字と . _ - で、.zip で終わるもの。頭に自分のプラグイン名が付く
+     * @return 終わると {@link Download} になる。PlugWiki が無ければ null。
+     *         名前が悪い・zip でない・大きすぎるときは IllegalArgumentException、
+     *         PlugWiki が古い・メインの Wiki に届かないときは IllegalStateException で失敗する
+     */
+    public java.util.concurrent.CompletableFuture<Download> putDownload(String file, Path zip) {
+        String name = downloadName(file);
+        java.util.concurrent.CompletableFuture<Download> result = new java.util.concurrent.CompletableFuture<>();
+        if (worker.isShutdown()) {
+            result.completeExceptionally(new IllegalStateException("PlugWikiClient は閉じています"));
+            return result;
+        }
+        worker.execute(() -> {
+            try {
+                result.complete(toDownload(invoke("putDownload", new Class<?>[]{String.class, Path.class}, name, zip)));
+            } catch (RuntimeException e) {
+                result.completeExceptionally(e);
+            }
+        });
+        return result;
+    }
+
+    /**
+     * このサーバーが配っている zip。無い・PlugWiki が無いときは null。
+     * 中継モードではネットワーク越しなので、メインスレッドで呼ばない
+     */
+    public Download getDownload(String file) {
+        return toDownload(invoke("getDownload", new Class<?>[]{String.class}, downloadName(file)));
+    }
+
+    /** 配布をやめて消す（裏で行う。前に頼んだ putDownload が終わってから消す） */
+    public void deleteDownload(String file) {
+        String name = downloadName(file);
+        submit(() -> invoke("deleteDownload", new Class<?>[]{String.class}, name));
+    }
+
+    /** "pack.zip" → "プラグイン名/pack.zip" */
+    private String downloadName(String file) {
+        String f = trimSlashes(file);
+        if (f.isEmpty() || f.contains("/")) throw new IllegalArgumentException("ファイル名だけを指定してください（例: \"pack.zip\"）: " + file);
+        return plugin.getName() + "/" + f;
+    }
+
+    /** PlugWiki の DownloadInfo を、クラスを参照せずに読む */
+    private static Download toDownload(Object info) {
+        if (info == null) return null;
+        try {
+            Class<?> c = info.getClass();
+            return new Download(
+                    (String) c.getMethod("getServer").invoke(info),
+                    (String) c.getMethod("getName").invoke(info),
+                    (String) c.getMethod("getUrl").invoke(info),
+                    (String) c.getMethod("getSha1").invoke(info),
+                    ((Number) c.getMethod("getSize").invoke(info)).longValue(),
+                    (java.time.Instant) c.getMethod("getUpdatedAt").invoke(info));
+        } catch (ReflectiveOperationException | ClassCastException e) {
+            throw new IllegalStateException("PlugWiki の DownloadInfo を読めません（PlugWiki と版が合っていない可能性があります）", e);
+        }
     }
 
     /** onDisable で呼ぶ。送信待ちを最大 5 秒待ってから止める */

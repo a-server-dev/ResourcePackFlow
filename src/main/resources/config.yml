@@ -22,6 +22,17 @@ resource-pack:
   addons-directory: "addons"
 
 
+# リソースパック (pack.zip と追加パック) をどこから配るか
+#
+# auto     : 同じサーバーの PlugWiki (1.2.3 以上) に送れていれば PlugWiki から、だめなら下の内蔵HTTPサーバーから配る
+# plugwiki : PlugWiki から配る。PlugWiki が無い・送れないときはログに警告を出し、内蔵HTTPサーバーから配る
+# self     : いつも内蔵HTTPサーバーから配る (PlugWiki には送らない)
+#
+# PlugWiki は IP ごとのダウンロード回数を制限して配るので、くり返しダウンロードで回線を埋められにくくなります。
+# 今どこから配っているかは /resourcepack host で確かめられます。
+pack-host: "auto"
+
+
 http:
   # 内蔵HTTPサーバーの待受アドレス
   # 基本は 0.0.0.0 のままでOK

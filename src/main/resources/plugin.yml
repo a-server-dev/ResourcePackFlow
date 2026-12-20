@@ -36,6 +36,10 @@ permissions:
     description: アドオンの名前・アイコン・初期状態・詳細を設定
     default: op
 
+  resourcepackflow.host:
+    description: パックをどこから配っているか確かめる・PlugWiki に送り直す (/resourcepack host)
+    default: op
+
   resourcepackflow.apply.others:
     description: 他のプレイヤーにリソースパックを送信
     default: op
