@@ -13,6 +13,28 @@ class ConfigManager(
     init {
         // config.yml が存在しなければ生成
         plugin.saveDefaultConfig()
+        addMissingSettings()
+    }
+
+    /** 前の版の config.yml に無い設定を、説明付きで足す (今ある設定は変えない) */
+    private fun addMissingSettings() {
+        val config = plugin.config
+        if (config.isSet("pack-host")) return
+
+        config.set("pack-host", "plugwiki")
+        config.setComments(
+            "pack-host",
+            listOf(
+                "リソースパック (pack.zip と追加パック) をどこから配るか",
+                "",
+                "plugwiki : Wiki (同じサーバーの PlugWiki 1.2.3 以上) から配る。PlugWiki が無い・送れないときは、下の内蔵HTTPサーバーから配る",
+                "self     : いつも内蔵HTTPサーバーから配る (前の配り方。PlugWiki には送らない)",
+                "",
+                "ゲーム内の /resourcepack host mode <plugwiki|self> でも変えられます。今どこから配っているかは /resourcepack host で確かめられます。"
+            )
+        )
+        plugin.saveConfig()
+        plugin.logger.info("config.yml に pack-host: plugwiki (リソースパックを Wiki から配る) を足しました。")
     }
 
     // =========================

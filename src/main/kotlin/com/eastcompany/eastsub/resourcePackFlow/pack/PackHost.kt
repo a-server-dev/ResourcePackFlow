@@ -11,21 +11,23 @@ import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
 /** config.yml の pack-host：リソースパックをどこから配るか */
-enum class PackHostMode(val configValue: String) {
-    /** PlugWiki に送れていれば PlugWiki、だめなら自分の Web サーバー */
-    AUTO("auto"),
+enum class PackHostMode(val configValue: String, val label: String) {
+    /** PlugWiki から配る（PlugWiki が無い・送れないときだけ、自分の Web サーバーで配る） */
+    PLUGWIKI("plugwiki", "Wiki (PlugWiki) から配る"),
 
-    /** PlugWiki から配る（送れないときだけ、自分の Web サーバーで配る） */
-    PLUGWIKI("plugwiki"),
-
-    /** いつも自分の Web サーバー (PackHttpServer) で配る */
-    SELF("self");
+    /** いつも自分の Web サーバー (PackHttpServer) で配る (前の配り方) */
+    SELF("self", "自分の Web サーバーで配る");
 
     companion object {
-        val DEFAULT = AUTO
+        val DEFAULT = PLUGWIKI
 
+        /** 前の版の "auto" は plugwiki と同じ */
         fun fromConfig(value: String?): PackHostMode =
             entries.firstOrNull { it.configValue.equals(value?.trim(), ignoreCase = true) } ?: DEFAULT
+
+        /** コマンドの引数から。分からなければ null */
+        fun parse(value: String?): PackHostMode? =
+            entries.firstOrNull { it.configValue.equals(value?.trim(), ignoreCase = true) }
     }
 }
 
@@ -78,6 +80,19 @@ class PackHost(
 
     val mode: PackHostMode
         get() = PackHostMode.fromConfig(plugin.config.getString("pack-host"))
+
+    /** 配り方を変えて config.yml に保存する。plugwiki にしたら、すぐ PlugWiki に送る */
+    fun changeMode(next: PackHostMode) {
+        plugin.config.set("pack-host", next.configValue)
+        plugin.saveConfig()
+        if (next == PackHostMode.SELF) {
+            plugin.logger.info("[配信] 配り方を「${next.label}」にしました。")
+        } else {
+            loggedReason = null
+            plugin.logger.info("[配信] 配り方を「${next.label}」にしました。PlugWiki に送ります。")
+            syncSoon(force = true)
+        }
+    }
 
     private val hosted = ConcurrentHashMap<String, HostedPack>()
     private val errors = ConcurrentHashMap<String, String>()
@@ -147,7 +162,7 @@ class PackHost(
             if (loggedReason != reason) {
                 loggedReason = reason
                 val message = "[配信] PlugWiki からは配れないので、自分の Web サーバーで配ります: $reason"
-                if (mode == PackHostMode.PLUGWIKI) plugin.logger.warning(message) else plugin.logger.info(message)
+                plugin.logger.warning(message)
             }
             return
         }

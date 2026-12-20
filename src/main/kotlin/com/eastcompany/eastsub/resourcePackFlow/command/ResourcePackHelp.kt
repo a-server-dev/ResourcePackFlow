@@ -270,12 +270,12 @@ class ResourcePackHelp {
             sender.sendMessage("")
 
             sender.sendMessage(
-                "${org.bukkit.ChatColor.YELLOW}/resourcepack host [send]"
+                "${org.bukkit.ChatColor.YELLOW}/resourcepack host [send | mode <plugwiki|self>]"
             )
 
             sender.sendMessage(
                 "${org.bukkit.ChatColor.GRAY}" +
-                        "パックを PlugWiki と自分の Web サーバーのどちらから配っているか (URL・SHA-1) を表示します。send で PlugWiki に送り直します。"
+                        "パックを PlugWiki と自分の Web サーバーのどちらから配っているか (URL・SHA-1) を表示します。send で PlugWiki に送り直し、mode で配り方 (Wiki から / 自分で) を変えます。"
             )
         }
 

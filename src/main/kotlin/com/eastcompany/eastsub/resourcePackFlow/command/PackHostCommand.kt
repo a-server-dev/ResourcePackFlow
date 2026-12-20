@@ -14,6 +14,7 @@ import org.bukkit.entity.Player
 /**
  * /resourcepack host       : 本体と追加パックを、今どこ (PlugWiki か自分の Web サーバー) から配っているかを見せる
  * /resourcepack host send  : PlugWiki へ今すぐ送り直す
+ * /resourcepack host mode <plugwiki|self> : 配り方を変える (config.yml の pack-host)
  */
 class PackHostCommand(
     private val plugin: ResourcePackFlow
@@ -30,6 +31,20 @@ class PackHostCommand(
         }
 
         val host = plugin.packHost
+
+        if (args.getOrNull(1).equals("mode", ignoreCase = true)) {
+            val next = PackHostMode.parse(args.getOrNull(2))
+            if (next == null) {
+                sender.sendMessage("${ChatColor.YELLOW}今の配り方: ${ChatColor.WHITE}${host.mode.configValue} ${ChatColor.GRAY}(${host.mode.label})")
+                PackHostMode.entries.forEach {
+                    sender.sendMessage("${ChatColor.GRAY}  /resourcepack host mode ${it.configValue} ${ChatColor.DARK_GRAY}… ${it.label}")
+                }
+                return
+            }
+            host.changeMode(next)
+            sender.sendMessage("${ChatColor.GREEN}[配信] 配り方を「${next.label}」にしました。${ChatColor.GRAY}(次にパックを送るときから)")
+            return
+        }
 
         if (args.getOrNull(1).equals("send", ignoreCase = true)) {
             if (host.mode == PackHostMode.SELF) {
@@ -53,7 +68,7 @@ class PackHostCommand(
         val selfRoot = plugin.configManager.publicUrl.trimEnd('/')
 
         sender.sendMessage("${ChatColor.GOLD}===== リソースパックの配り方 =====")
-        sender.sendMessage("${ChatColor.GRAY}設定 pack-host: ${ChatColor.WHITE}${host.mode.configValue}")
+        sender.sendMessage("${ChatColor.GRAY}設定 pack-host: ${ChatColor.WHITE}${host.mode.configValue} ${ChatColor.GRAY}(${host.mode.label})")
         if (host.mode != PackHostMode.SELF) {
             val reason = host.unavailableReasonOf(plugin.wiki)
             if (reason == null) {
@@ -85,6 +100,7 @@ class PackHostCommand(
             sender.sendMessage("")
             sender.sendMessage("${ChatColor.DARK_GRAY}PlugWiki 側の一覧は /plugwiki downloads。今すぐ送り直すには /resourcepack host send")
         }
+        sender.sendMessage("${ChatColor.DARK_GRAY}配り方を変えるには /resourcepack host mode <plugwiki|self>")
     }
 
     private fun sendUrl(sender: CommandSender, url: String) {
@@ -100,8 +116,12 @@ class PackHostCommand(
     }
 
     fun complete(sender: CommandSender, args: Array<out String>): List<String> {
-        if (args.size == 2 && sender.hasPermission(PERMISSION)) {
-            return listOf("send").filter { it.startsWith(args[1], ignoreCase = true) }
+        if (!sender.hasPermission(PERMISSION)) return emptyList()
+        if (args.size == 2) {
+            return listOf("send", "mode").filter { it.startsWith(args[1], ignoreCase = true) }
+        }
+        if (args.size == 3 && args[1].equals("mode", ignoreCase = true)) {
+            return PackHostMode.entries.map { it.configValue }.filter { it.startsWith(args[2], ignoreCase = true) }
         }
         return emptyList()
     }
