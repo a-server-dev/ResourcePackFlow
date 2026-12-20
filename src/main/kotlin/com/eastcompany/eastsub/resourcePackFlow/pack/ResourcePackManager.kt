@@ -245,12 +245,21 @@ class ResourcePackManager(
         toRemove: Set<UUID>
     ) {
         toRemove.forEach { player.removeResourcePack(it) }
+        plugin.logger.info(
+            "[送信] ${player.name} の重ね順をそろえるため、先に外すパック ${toRemove.size} 件: Player#removeResourcePack (同じ SHA-1 なら、クライアントはダウンロードし直さない)"
+        )
 
         for (resolved in packs) {
             val pack = resolved.pack
-            val source = if (resolved.fromPlugWiki) "PlugWiki" else "自分"
-            plugin.logger.info("Resource pack URL for ${player.name} (${pack.label}, $source): ${resolved.url}")
+            val source = if (resolved.fromPlugWiki) "PlugWiki" else "自分の Web サーバー"
             player.addResourcePack(pack.uuid, resolved.url, resolved.hash, null, false)
+            plugin.packStatus.sent(
+                player,
+                pack.uuid,
+                "${pack.label} ($source)",
+                resolved.url,
+                resolved.hash?.joinToString("") { "%02x".format(it) }
+            )
         }
 
         sentPacks[player.uniqueId] = packs.map { it.pack.uuid }.toSet()

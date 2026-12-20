@@ -11,6 +11,7 @@ import com.eastcompany.eastsub.resourcePackFlow.config.PlayerSettingsManager
 import com.eastcompany.eastsub.resourcePackFlow.gui.PlayerSettingsGui
 import com.eastcompany.eastsub.resourcePackFlow.http.PackHttpServer
 import com.eastcompany.eastsub.resourcePackFlow.listener.PackLoadMonitor
+import com.eastcompany.eastsub.resourcePackFlow.listener.PackStatusLogger
 import com.eastcompany.eastsub.resourcePackFlow.listener.PlayerJoinListener
 import com.eastcompany.eastsub.resourcePackFlow.pack.PackDownloadTracker
 import com.eastcompany.eastsub.resourcePackFlow.pack.PackHost
@@ -39,6 +40,9 @@ class ResourcePackFlow : JavaPlugin() {
 
     /** PlugWiki から落とされた版の記録と、手で入れている人への更新の知らせ */
     lateinit var packDownloads: PackDownloadTracker
+
+    /** 送ったパックと、クライアントの返事をログに出す */
+    lateinit var packStatus: PackStatusLogger
         private set
 
     lateinit var playerSettingsManager: PlayerSettingsManager
@@ -92,6 +96,7 @@ class ResourcePackFlow : JavaPlugin() {
         resourcePackManager = ResourcePackManager(this)
         packHost = PackHost(this)
         packDownloads = PackDownloadTracker(this)
+        packStatus = PackStatusLogger(this)
 
         // 5. コマンド・イベントリスナーの登録
         registerCommandsAndListeners()
@@ -146,6 +151,7 @@ class ResourcePackFlow : JavaPlugin() {
         server.pluginManager.registerEvents(playerSettingsGui, this)
         server.pluginManager.registerEvents(PlayerJoinListener(this), this)
         server.pluginManager.registerEvents(PackLoadMonitor(this), this)
+        server.pluginManager.registerEvents(packStatus, this)
     }
 
     /**
