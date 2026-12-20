@@ -86,10 +86,34 @@ class AddonPackManager(
         return listAddons().firstOrNull { it.id == id }
     }
 
-    /** 本人の選択を優先し、未選択ならアドオンの初期状態に従う */
+    /**
+     * 一時的な ON/OFF (他のプラグインが API で決めたもの。保存せず、ログアウトまで)。
+     * プレイヤー → アドオンの ID → ON/OFF
+     */
+    private val temporary = ConcurrentHashMap<UUID, ConcurrentHashMap<String, Boolean>>()
+
+    /** 一時的な ON/OFF を優先し、次に本人の選択、未選択ならアドオンの初期状態に従う */
     fun isEnabled(player: UUID, id: String): Boolean =
-        plugin.playerSettingsManager.getAddonChoice(player, id)
+        temporary[player]?.get(id)
+            ?: plugin.playerSettingsManager.getAddonChoice(player, id)
             ?: plugin.addonSettingsManager.get(id).defaultEnabled
+
+    /** ログアウトまでだけ ON/OFF にする (保存しない) */
+    fun setTemporary(player: UUID, id: String, enabled: Boolean) {
+        temporary.computeIfAbsent(player) { ConcurrentHashMap() }[id] = enabled
+    }
+
+    /** 一時的な ON/OFF をやめる (id が null なら全部)。やめたものがあれば true */
+    fun clearTemporary(player: UUID, id: String? = null): Boolean {
+        if (id == null) return !temporary.remove(player).isNullOrEmpty()
+        val map = temporary[player] ?: return false
+        val removed = map.remove(id) != null
+        if (map.isEmpty()) temporary.remove(player, map)
+        return removed
+    }
+
+    /** 一時的に ON/OFF にしているアドオンの ID */
+    fun temporaryIds(player: UUID): Set<String> = temporary[player]?.keys?.toSet().orEmpty()
 
     /** そのプレイヤーにとってONの追加パック */
     fun enabledAddons(player: UUID): List<AddonPack> =

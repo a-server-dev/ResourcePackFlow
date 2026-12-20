@@ -1,6 +1,7 @@
 package com.eastcompany.eastsub.resourcePackFlow.command
 
 import com.eastcompany.eastsub.resourcePackFlow.ResourcePackFlow
+import com.eastcompany.eastsub.resourcePackFlow.pack.LinkSource
 import com.eastcompany.eastsub.resourcePackFlow.pack.PackHost
 import net.md_5.bungee.api.chat.ClickEvent
 import net.md_5.bungee.api.chat.HoverEvent
@@ -38,9 +39,13 @@ class DownloadCommand(
             null
         }
 
-        // PlugWiki から配っていればその URL、無ければ自分の Web サーバーの URL
+        // PlugWiki から配っていれば、この人用の一時的な URL (3 回・30 分。出すたびに作り直す)。
+        // 無ければ自分の Web サーバーの URL
         fun urlOf(fileName: String, file: File, selfPath: String): String? =
-            packHost.hostedIfUnchanged(fileName, file)?.url?.takeIf { isWebUrl(it) } ?: root?.let { "$it/$selfPath" }
+            packHost.hostedIfUnchanged(fileName, file)
+                ?.let { packHost.playerUrl(fileName, it, sender.uniqueId, LinkSource.CHAT) }
+                ?.takeIf { isWebUrl(it) }
+                ?: root?.let { "$it/$selfPath" }
 
         // http(s) 以外のURLをクリック先に入れるとクライアントがメッセージを読めない
         val baseUrl = urlOf(PackHost.BASE_FILE, packFile, "pack.zip")

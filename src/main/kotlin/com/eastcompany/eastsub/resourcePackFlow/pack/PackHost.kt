@@ -178,7 +178,7 @@ class PackHost(
                 if (current == null && checkedRemote.add(name)) {
                     val remote = wiki.getDownload(name)
                     if (remote != null && remote.sha1.equals(localSha, ignoreCase = true)) {
-                        hosted[name] = HostedPack(remote, modified, size)
+                        setHosted(name, HostedPack(remote, modified, size))
                         clearError(name)
                         plugin.logger.info("[配信] $label ($name) は PlugWiki がもう同じものを配っているので、送りません: ${remote.url}")
                         continue
@@ -194,7 +194,7 @@ class PackHost(
                     throw e.cause ?: e
                 } ?: throw IllegalStateException(unavailableReasonOf(wiki) ?: "PlugWiki が見つかりません")
 
-                hosted[name] = HostedPack(download, modified, size)
+                setHosted(name, HostedPack(download, modified, size))
                 clearError(name)
                 plugin.logger.info("[配信] $label ($name) を PlugWiki から配ります: ${download.url}")
             } catch (e: Exception) {
@@ -215,6 +215,38 @@ class PackHost(
                 .onSuccess { plugin.logger.info("[配信] なくなった追加パック $name を PlugWiki で配るのをやめます。") }
                 .onFailure { plugin.logger.warning("[配信] $name を PlugWiki から消せませんでした: ${it.message}") }
         }
+    }
+
+    /** 配っている版が変わったら、手で入れている人に知らせる */
+    private fun setHosted(name: String, pack: HostedPack) {
+        val previous = hosted.put(name, pack)
+        if (previous == null || !previous.download.sha1.equals(pack.download.sha1, ignoreCase = true)) {
+            plugin.packDownloads.packUpdated(name)
+        }
+    }
+
+    /** PlugWiki が今配っている版 (pack-host が self なら null) */
+    fun hostedDownload(fileName: String): PlugWikiClient.Download? {
+        if (mode == PackHostMode.SELF) return null
+        return hosted[fileName]?.download
+    }
+
+    /** PlugWiki での名前 → 表示名 (本体 / 追加パックの ID)。無ければ null */
+    fun labelOf(fileName: String): String? = targets()[fileName]?.second
+
+    /**
+     * [download] を、[player] 用の一時的な URL (3 回・30 分) にする。出したことを記録する (落とされたときに、どこで出したかを見分けるため)。
+     * PlugWiki が無い・古い・作れないときは null (自分の Web サーバーで配る)。
+     */
+    fun playerUrl(fileName: String, download: PlugWikiClient.Download, player: java.util.UUID, source: LinkSource): String? {
+        val url = try {
+            plugin.wiki?.downloadUrl(fileName, player)
+        } catch (e: RuntimeException) {
+            plugin.logger.warning("[配信] $fileName の URL を PlugWiki で作れませんでした。自分の Web サーバーで配ります: ${e.message}")
+            null
+        } ?: return null
+        plugin.packDownloads.issued(player, fileName, source)
+        return url
     }
 
     /** PlugWiki で配れない理由。配れるなら null */

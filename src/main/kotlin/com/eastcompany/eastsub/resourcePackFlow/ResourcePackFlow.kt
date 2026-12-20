@@ -1,6 +1,8 @@
 package com.eastcompany.eastsub.resourcePackFlow
 
 import com.eastcompany.eastsub.gacha.GachaMain
+import com.eastcompany.eastsub.resourcePackFlow.api.ResourcePackFlowApi
+import com.eastcompany.eastsub.resourcePackFlow.api.ResourcePackFlowApiImpl
 import com.eastcompany.eastsub.resourcePackFlow.command.ResourcePackCommand
 import com.eastcompany.eastsub.resourcePackFlow.command.TheHatCommand
 import com.eastcompany.eastsub.resourcePackFlow.config.AddonSettingsManager
@@ -10,10 +12,12 @@ import com.eastcompany.eastsub.resourcePackFlow.gui.PlayerSettingsGui
 import com.eastcompany.eastsub.resourcePackFlow.http.PackHttpServer
 import com.eastcompany.eastsub.resourcePackFlow.listener.PackLoadMonitor
 import com.eastcompany.eastsub.resourcePackFlow.listener.PlayerJoinListener
+import com.eastcompany.eastsub.resourcePackFlow.pack.PackDownloadTracker
 import com.eastcompany.eastsub.resourcePackFlow.pack.PackHost
 import com.eastcompany.eastsub.resourcePackFlow.pack.ResourcePackManager
 import com.eastcompany.eastsub.resourcePackFlow.wiki.AddonWikiPublisher
 import com.eastcompany.eastsub.resourcePackFlow.wiki.PlugWikiClient
+import org.bukkit.plugin.ServicePriority
 import org.bukkit.plugin.java.JavaPlugin
 import java.io.File
 import java.util.jar.JarFile
@@ -31,6 +35,10 @@ class ResourcePackFlow : JavaPlugin() {
 
     /** パックを PlugWiki から配るか、自分の Web サーバーで配るか */
     lateinit var packHost: PackHost
+        private set
+
+    /** PlugWiki から落とされた版の記録と、手で入れている人への更新の知らせ */
+    lateinit var packDownloads: PackDownloadTracker
         private set
 
     lateinit var playerSettingsManager: PlayerSettingsManager
@@ -83,6 +91,7 @@ class ResourcePackFlow : JavaPlugin() {
         // 4. リソースパックマネージャー初期化
         resourcePackManager = ResourcePackManager(this)
         packHost = PackHost(this)
+        packDownloads = PackDownloadTracker(this)
 
         // 5. コマンド・イベントリスナーの登録
         registerCommandsAndListeners()
@@ -96,13 +105,24 @@ class ResourcePackFlow : JavaPlugin() {
 
         // 7-2. pack.zip と追加パックを PlugWiki に渡して配ってもらう (pack-host が self なら何もしない)。
         //      PlugWiki の読み込みが終わってから送るよう、最初のティックまで待つ
-        server.scheduler.runTask(this, Runnable { packHost.syncSoon(force = true) })
+        server.scheduler.runTask(this, Runnable {
+            packDownloads.start(wiki)
+            packHost.syncSoon(force = true)
+        })
 
         // 8. アドオン一覧のページも送り、設定が変わったら送り直す
         addonWiki = AddonWikiPublisher(this).also {
             addonSettingsManager.onChange = it::changed
             it.start()
         }
+
+        // 9. 他のプラグインからアドオンの ON/OFF やパックの送信をできるように、API を登録する
+        server.servicesManager.register(
+            ResourcePackFlowApi::class.java,
+            ResourcePackFlowApiImpl(this),
+            this,
+            ServicePriority.Normal
+        )
 
         logger.info("ResourcePackFlow が有効になりました。")
     }
@@ -205,6 +225,8 @@ class ResourcePackFlow : JavaPlugin() {
         if (::packHost.isInitialized) {
             packHost.shutdown()
         }
+
+        server.servicesManager.unregisterAll(this)
 
         wiki?.close()
 

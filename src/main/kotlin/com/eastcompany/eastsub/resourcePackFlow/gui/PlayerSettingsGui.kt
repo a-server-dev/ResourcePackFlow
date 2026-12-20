@@ -306,6 +306,8 @@ class PlayerSettingsGui(
 
         val next = !addons.isEnabled(player.uniqueId, id)
         plugin.playerSettingsManager.setAddonChoice(player.uniqueId, id, next)
+        // 本人が選び直したら、他のプラグインが決めた一時的な ON/OFF より、本人の選択を使う
+        addons.clearTemporary(player.uniqueId, id)
 
         val name = colorize(plugin.addonSettingsManager.get(id).name)
 

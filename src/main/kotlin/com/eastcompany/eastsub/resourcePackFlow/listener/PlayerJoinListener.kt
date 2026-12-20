@@ -19,6 +19,8 @@ class PlayerJoinListener(
     @EventHandler
     fun onQuit(event: PlayerQuitEvent) {
         plugin.resourcePackManager.forget(event.player.uniqueId)
+        // 他のプラグインが決めた一時的なアドオンの ON/OFF は、ログアウトで終わり
+        plugin.resourcePackManager.addonPacks.clearTemporary(event.player.uniqueId)
     }
 
     @EventHandler
@@ -32,6 +34,15 @@ class PlayerJoinListener(
                 handleResourcePack(player)
             },
             20L
+        )
+
+        // チャットのリンクから落として手で入れているパックが古くなっていれば、少し後で教える
+        plugin.server.scheduler.runTaskLater(
+            plugin,
+            Runnable {
+                if (player.isOnline) plugin.packDownloads.onJoin(player)
+            },
+            60L
         )
     }
 

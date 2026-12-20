@@ -33,6 +33,7 @@ class SafeLoadCommand(
 
                 turnedOff.forEach {
                     plugin.playerSettingsManager.setAddonChoice(sender.uniqueId, it.id, false)
+                    manager.clearTemporary(sender.uniqueId, it.id)
                 }
 
                 if (turnedOff.isNotEmpty()) {

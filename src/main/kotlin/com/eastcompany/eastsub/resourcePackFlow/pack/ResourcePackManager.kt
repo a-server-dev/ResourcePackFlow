@@ -192,17 +192,19 @@ class ResourcePackManager(
                     .onFailure { plugin.logger.warning("SHA-1の計算に失敗したため、ハッシュなしで送信します (${pack.label}): ${it.message}") }
                     .getOrNull()
 
-                // PlugWiki が同じ中身を配っていれば、その URL と SHA-1 を使う
+                // PlugWiki が同じ中身を配っていれば、この人用の一時的な URL (3 回・30 分) を作り、PlugWiki の SHA-1 を使う
                 val hosted = sha1?.let { packHost.hostedFor(pack.fileName, it) }
                 if (hosted == null && packHost.mode != PackHostMode.SELF) needsSync = true
+                val wikiUrl = hosted?.let { packHost.playerUrl(pack.fileName, it, player.uniqueId, LinkSource.GAME) }
 
-                val url = hosted?.url ?: pack.selfUrl
+                val url = wikiUrl ?: pack.selfUrl
                 if (url == null) {
                     plugin.logger.warning("リソースパック (${pack.label}) の URL がないため送れません。")
                     return@mapNotNull null
                 }
 
-                ResolvedPack(pack, url, (hosted?.sha1 ?: sha1)?.let { hexToBytes(it) }, hosted != null)
+                val hashHex = if (wikiUrl != null) hosted.sha1 else sha1
+                ResolvedPack(pack, url, hashHex?.let { hexToBytes(it) }, wikiUrl != null)
             }
 
             // PlugWiki にまだ無い・中身が古いパックがあれば、裏で送っておく (次から PlugWiki の URL になる)

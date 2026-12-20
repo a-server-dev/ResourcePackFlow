@@ -1,4 +1,4 @@
-package com.eastcompany.eastsub.resourcePackFlow.wiki;
+package com.eastcompany.eastsub.resourcePackFlow.wiki; // ← コピーしたら、自分のプラグインのパッケージに書き換える
 
 import org.bukkit.Bukkit;
 import org.bukkit.plugin.Plugin;
@@ -49,9 +49,17 @@ import java.util.logging.Level;
  * <pre>
  * wiki.putDownload("pack.zip", packFile).thenAccept(d -&gt; {
  *     if (d == null) return;                     // PlugWiki が無い → 自分で配る
- *     packUrl = d.url();                         // 中身が変わると URL の ?v= も変わる
  *     packHash = HexFormat.of().parseHex(d.sha1());
  * }).exceptionally(e -&gt; { ... 自分で配る ... ; return null; });
+ *
+ * // プレイヤーに送るたびに、その人用の一時的な URL を作る（3 回・30 分まで。PlugWiki 1.2.3 から）
+ * String url = wiki.downloadUrl("pack.zip", player.getUniqueId());
+ * if (url != null) player.setResourcePack(url, packHash);
+ *
+ * // その URL で落とされたら知らせてもらう（チャットのリンクからブラウザーで落とした人も分かる）
+ * wiki.onDownloaded(e -&gt; {
+ *     if (e.completed()) rememberVersion(e.player(), e.file(), e.sha1()); // 古い版を持っている人に、更新を教えるため
+ * });
  * </pre>
  *
  * PlugWiki: https://github.com/a-server-dev/PlugWiki
@@ -59,7 +67,7 @@ import java.util.logging.Level;
 public final class PlugWikiClient implements AutoCloseable {
 
     /** このファイルの版。PlugWiki の /download/PlugWikiClient.java と比べて古ければ取り直す */
-    public static final String VERSION = "5";
+    public static final String VERSION = "7";
 
     private static final String API = "com.eastcompany.eastsub.plugWiki.api.PlugWikiApi";
     private static final String RESOURCE_DIR = "wiki/";
@@ -216,7 +224,7 @@ public final class PlugWikiClient implements AutoCloseable {
      *
      * @param server    送ったサーバーの ID（PlugWiki の config.yml の server-id）
      * @param name      プラグイン名/ファイル名.zip
-     * @param url       ダウンロードの URL（?v= に SHA-1 の頭が付く。中身が変わると変わる）
+     * @param url       署名の無い URL（既定ではこの URL では落とせない。プレイヤーには downloadUrl を渡す）
      * @param sha1      SHA-1（16 進 40 文字）。リソースパックを送るときのハッシュに使う
      * @param size      バイト数
      * @param updatedAt 置いた日時
@@ -265,6 +273,107 @@ public final class PlugWikiClient implements AutoCloseable {
     }
 
     /**
+     * プレイヤーに渡す、一時的なダウンロードの URL（3 回まで、30 分の間だけ落とせる）。
+     * PlugWiki は既定で、この URL でしか zip を配らない（URL を知っているだけの人には配らない）。
+     * プレイヤーに送るたびに作る。通信しないので、メインスレッドから呼んでよい。
+     *
+     * @return URL。PlugWiki が無い・古いときは null（自分で配る）
+     */
+    public String downloadUrl(String file) {
+        return downloadUrl(file, 3, java.time.Duration.ofMinutes(30));
+    }
+
+    /**
+     * [player] 用の一時的な URL（3 回まで、30 分の間）。その人がこの URL で落とすと {@link #onDownloaded} に届く
+     * （チャットにリンクを出して、ブラウザーで落としてもらうときにも使える）。
+     *
+     * @return URL。PlugWiki が無い・古いときは null（自分で配る）
+     */
+    public String downloadUrl(String file, java.util.UUID player) {
+        return downloadUrl(file, 3, java.time.Duration.ofMinutes(30), player);
+    }
+
+    /** {@link #downloadUrl(String, java.util.UUID)} の回数と期限を決める版 */
+    public String downloadUrl(String file, int maxUses, java.time.Duration validFor, java.util.UUID player) {
+        String name = downloadName(file);
+        try {
+            Object r = invoke("downloadUrl", new Class<?>[]{String.class, int.class, java.time.Duration.class, java.util.UUID.class},
+                    name, maxUses, validFor, player);
+            return r instanceof String s ? s : null;
+        } catch (IllegalStateException e) {
+            if (e.getCause() instanceof NoSuchMethodException) return null; // PlugWiki が古い
+            throw e;
+        }
+    }
+
+    /**
+     * プレイヤー用の URL（{@link #downloadUrl(String, java.util.UUID)}）で、このプラグインの zip が落とされた。
+     *
+     * @param player    URL を出したプレイヤー（使ったのが本人とは限らない）
+     * @param file      ファイル名（例: "pack.zip"）
+     * @param sha1      落とした版の SHA-1（パックを入れ替えたあと、古い版を持っている人を見分ける）
+     * @param completed 最後まで送れたか（false なら途中で切れた）
+     * @param bytes     送ったバイト数
+     * @param at        送り終えた（切れた）日時
+     */
+    public record DownloadUsed(java.util.UUID player, String file, String sha1, boolean completed, long bytes, java.time.Instant at) {
+    }
+
+    private final List<java.util.function.Consumer<Object>> downloadListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /**
+     * プレイヤー用の URL で、このプラグインの zip が落とされたら [listener] を呼ぶ。
+     * PlugWiki のスレッドから呼ぶので、プレイヤーに何かするときはメインスレッドに移す。
+     * メインの Wiki が別のサーバーなら、数秒遅れて届く。同じ知らせが 2 回届くこともある（中継のサーバーを起動し直した直後など）。
+     *
+     * @return 受け取れるようになったら true。PlugWiki が無い・古いときは false
+     */
+    public boolean onDownloaded(java.util.function.Consumer<DownloadUsed> listener) {
+        String prefix = plugin.getName() + "/";
+        java.util.function.Consumer<Object> raw = event -> {
+            try {
+                Class<?> c = event.getClass();
+                String name = (String) c.getMethod("getName").invoke(event);
+                if (!name.startsWith(prefix)) return;
+                listener.accept(new DownloadUsed(
+                        (java.util.UUID) c.getMethod("getPlayer").invoke(event),
+                        name.substring(prefix.length()),
+                        (String) c.getMethod("getSha1").invoke(event),
+                        (Boolean) c.getMethod("getCompleted").invoke(event),
+                        ((Number) c.getMethod("getBytes").invoke(event)).longValue(),
+                        (java.time.Instant) c.getMethod("getAt").invoke(event)));
+            } catch (ReflectiveOperationException | ClassCastException e) {
+                plugin.getLogger().log(Level.WARNING, "[PlugWiki] ダウンロードの知らせを読めません（PlugWiki と版が合っていない可能性があります）", e);
+            }
+        };
+        try {
+            if (provider() == null) return false;
+            invoke("addDownloadListener", new Class<?>[]{java.util.function.Consumer.class}, raw);
+            downloadListeners.add(raw);
+            return true;
+        } catch (IllegalStateException e) {
+            if (e.getCause() instanceof NoSuchMethodException) return false; // PlugWiki が古い
+            throw e;
+        }
+    }
+
+    /**
+     * @param maxUses  落とせる回数（1〜100）。マイクラは失敗すると取り直すことがあるので、2〜3 がよい
+     * @param validFor 期限（1 秒〜1 日）
+     * @return URL。PlugWiki が無い・古いときは null（自分で配る）
+     */
+    public String downloadUrl(String file, int maxUses, java.time.Duration validFor) {
+        String name = downloadName(file);
+        try {
+            Object r = invoke("downloadUrl", new Class<?>[]{String.class, int.class, java.time.Duration.class}, name, maxUses, validFor);
+            return r instanceof String s ? s : null;
+        } catch (IllegalStateException e) {
+            if (e.getCause() instanceof NoSuchMethodException) return null; // PlugWiki が古い
+            throw e;
+        }
+    }
+
+    /**
      * このサーバーが配っている zip。無い・PlugWiki が無いときは null。
      * 中継モードではネットワーク越しなので、メインスレッドで呼ばない
      */
@@ -305,6 +414,14 @@ public final class PlugWikiClient implements AutoCloseable {
     /** onDisable で呼ぶ。送信待ちを最大 5 秒待ってから止める */
     @Override
     public void close() {
+        for (java.util.function.Consumer<Object> l : downloadListeners) {
+            try {
+                invoke("removeDownloadListener", new Class<?>[]{java.util.function.Consumer.class}, l);
+            } catch (RuntimeException ignored) {
+                // PlugWiki が先に止まっていても構わない
+            }
+        }
+        downloadListeners.clear();
         worker.shutdown();
         try {
             worker.awaitTermination(5, java.util.concurrent.TimeUnit.SECONDS);

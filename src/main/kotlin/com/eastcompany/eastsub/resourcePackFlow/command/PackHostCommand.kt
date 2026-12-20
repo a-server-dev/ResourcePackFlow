@@ -66,7 +66,8 @@ class PackHostCommand(
         for (s in statuses) {
             val selfPath = if (s.fileName == PackHost.BASE_FILE) "pack.zip" else "addons/${s.file.name}"
             val (source, url) = if (s.hosted != null) {
-                "${ChatColor.GREEN}PlugWiki" to s.hosted.url
+                // 署名の無い URL (置き場所)。プレイヤーには、送るたびに一人ずつの一時的な URL を作って渡す
+                "${ChatColor.GREEN}PlugWiki ${ChatColor.DARK_GRAY}(プレイヤーには一人ずつ一時的な URL を渡す)" to s.hosted.url
             } else {
                 "${ChatColor.YELLOW}自分の Web サーバー" to "$selfRoot/$selfPath"
             }
