@@ -10,7 +10,7 @@ commands:
   resourcepack:
     description: ResourcePackFlowのメインコマンド
     aliases:
-      - rp
+      - rpf
     usage: /resourcepack
 
   thehat:

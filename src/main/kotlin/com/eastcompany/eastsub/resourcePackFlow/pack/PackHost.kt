@@ -38,7 +38,7 @@ data class HostedPack(
     val size: Long
 )
 
-/** /rp host で見せる、1 つのパックの今の配り方 */
+/** /rpf host で見せる、1 つのパックの今の配り方 */
 data class PackHostStatus(
     val fileName: String,
     val label: String,
@@ -293,7 +293,7 @@ class PackHost(
         return h.download.takeIf { file.lastModified() == h.modified && file.length() == h.size }
     }
 
-    /** /rp host 用。SHA-1 を計算するので、メインスレッドでは呼ばない */
+    /** /rpf host 用。SHA-1 を計算するので、メインスレッドでは呼ばない */
     fun status(): List<PackHostStatus> {
         val addonPacks = plugin.resourcePackManager.addonPacks
         return targets().map { (name, entry) ->

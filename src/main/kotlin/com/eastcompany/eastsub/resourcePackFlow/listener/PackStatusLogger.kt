@@ -96,7 +96,7 @@ class PackStatusLogger(
 
         player.sendMessage("§c[リソースパック] マイクラの設定で、このサーバーのリソースパックを受け取らないようになっています。")
         player.sendMessage("§7受け取るには: タイトル画面の「マルチプレイ」→ このサーバーを選んで「編集」→")
-        player.sendMessage("§7「サーバーリソースパック」を「有効」か「確認」にして「完了」→ 入り直して §f/rp apply")
+        player.sendMessage("§7「サーバーリソースパック」を「有効」か「確認」にして「完了」→ 入り直して §f/rpf apply")
         player.sendMessage("§7(前に確認の画面で「いいえ」を押すと、この設定が「無効」になります)")
     }
 

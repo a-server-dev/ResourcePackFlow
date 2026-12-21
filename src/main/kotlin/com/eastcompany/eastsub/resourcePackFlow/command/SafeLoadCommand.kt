@@ -41,7 +41,7 @@ class SafeLoadCommand(
                         ChatColor.translateAlternateColorCodes('&', plugin.addonSettingsManager.get(it.id).name)
                     }
                     sender.sendMessage("${ChatColor.YELLOW}[リソースパック] アドオンをOFFにしました: ${ChatColor.WHITE}$names")
-                    sender.sendMessage("${ChatColor.GRAY}/rp setting のアドオンページで、いつでもONに戻せます。")
+                    sender.sendMessage("${ChatColor.GRAY}/rpf setting のアドオンページで、いつでもONに戻せます。")
                 }
 
                 plugin.resourcePackManager.applyTo(sender)
@@ -49,7 +49,7 @@ class SafeLoadCommand(
 
             "skip" -> {
                 sender.sendMessage("${ChatColor.YELLOW}[リソースパック] 今回はリソースパックを読み込みません。")
-                sender.sendMessage("${ChatColor.GRAY}読み込むときは /rp apply を実行してください。")
+                sender.sendMessage("${ChatColor.GRAY}読み込むときは /rpf apply を実行してください。")
             }
 
             "manual" -> {
@@ -57,11 +57,11 @@ class SafeLoadCommand(
                 plugin.playerSettingsManager.setPackLoadInterrupted(sender.uniqueId, false)
 
                 sender.sendMessage("${ChatColor.YELLOW}[リソースパック] ログイン時の自動適用をやめました。")
-                sender.sendMessage("${ChatColor.GRAY}これからはログイン時に適用ボタンが表示されます。/rp setting で戻せます。")
+                sender.sendMessage("${ChatColor.GRAY}これからはログイン時に適用ボタンが表示されます。/rpf setting で戻せます。")
             }
 
             else -> {
-                sender.sendMessage("${ChatColor.RED}[リソースパック] 使い方: /rp safe <apply|noaddons|skip|manual>")
+                sender.sendMessage("${ChatColor.RED}[リソースパック] 使い方: /rpf safe <apply|noaddons|skip|manual>")
             }
         }
     }

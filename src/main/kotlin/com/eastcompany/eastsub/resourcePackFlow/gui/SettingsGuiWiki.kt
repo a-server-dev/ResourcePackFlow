@@ -5,16 +5,16 @@ import com.eastcompany.eastsub.resourcePackFlow.wiki.WikiText
 import org.bukkit.Material
 
 /**
- * /rp setting の画面を、Wiki のインベントリの絵 (```inventory) にする。
+ * /rpf setting の画面を、Wiki のインベントリの絵 (```inventory) にする。
  * 並びは [PlayerSettingsGui] と同じ位置・同じアイテムで、まだ一度も設定を変えていない人の画面を描く。
  * OP だけに出る「サーバー全体の設定」は描かない。
  */
 object SettingsGuiWiki {
 
     const val MAIN_PART = "設定画面"
-    const val MAIN_SUMMARY = "/rp setting で開く設定画面"
+    const val MAIN_SUMMARY = "/rpf setting で開く設定画面"
     const val ADDONS_PART = "アドオン画面"
-    const val ADDONS_SUMMARY = "/rp setting の「アドオン」で開く、アドオンを選ぶ画面"
+    const val ADDONS_SUMMARY = "/rpf setting の「アドオン」で開く、アドオンを選ぶ画面"
 
     /** アドオン 1 つ。icon は絵文字の名前 (bundle など) */
     data class Addon(val name: String, val icon: String, val on: Boolean)

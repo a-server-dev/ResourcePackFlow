@@ -8,10 +8,10 @@ import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * PlugWiki に「アドオン一覧」のページと、/rp setting の画面の絵 (部品) を送る。
+ * PlugWiki に「アドオン一覧」のページと、/rpf setting の画面の絵 (部品) を送る。
  *
- * - 起動時と /rp reload のとき
- * - /rp addon で名前などを変えたとき (続けて変えることが多いので [DELAY_TICKS] 待ってまとめる)
+ * - 起動時と /rpf reload のとき
+ * - /rpf addon で名前などを変えたとき (続けて変えることが多いので [DELAY_TICKS] 待ってまとめる)
  * - addons フォルダの zip を入れ替えても気づけるよう、[CHECK_TICKS] ごとに見直す
  *
  * 前回送った内容と同じなら送らない。[changed] はどのスレッドから呼んでもよい。送るのはメインスレッド。
@@ -95,7 +95,7 @@ class AddonWikiPublisher(
             appendLine("# アドオン一覧")
             appendLine()
             appendLine("アドオンは、基本のリソースパックとは別に配られる追加パックです。")
-            appendLine("`/rp setting` の「アドオン」から、使うものだけ ON にできます。ON / OFF は、次にリソースパックを読み込んだときから使われます。")
+            appendLine("`/rpf setting` の「アドオン」から、使うものだけ ON にできます。ON / OFF は、次にリソースパックを読み込んだときから使われます。")
             appendLine()
 
             if (addons.isEmpty()) {

@@ -22,7 +22,7 @@ import java.util.UUID;
  *     // ...終わったら、本人の設定に戻して送り直す
  *     rp.clearTemporaryAddons(player, true);
  *
- *     // 設定は変えずに、今の設定のパックを今すぐ送る（/rp apply と同じ）
+ *     // 設定は変えずに、今の設定のパックを今すぐ送る（/rpf apply と同じ）
  *     rp.applyNow(player);
  * }
  * </pre>
@@ -43,7 +43,7 @@ public interface ResourcePackFlowApi {
     boolean isAddonEnabled(UUID player, String addonId);
 
     /**
-     * アドオンを、ずっと ON/OFF にする（本人の設定に保存する。/rp setting で本人が変えたのと同じ）。
+     * アドオンを、ずっと ON/OFF にする（本人の設定に保存する。/rpf setting で本人が変えたのと同じ）。
      * そのアドオンを一時的に ON/OFF にしていれば、それはやめる。
      *
      * @param applyNow true ならすぐパックを送り直す（オフラインなら送らない）。false なら保存だけ（次に送ったとき・入ったときに反映）
@@ -53,7 +53,7 @@ public interface ResourcePackFlowApi {
 
     /**
      * アドオンを、ログアウトまでだけ ON/OFF にして、すぐパックを送り直す（本人の設定には保存しない）。
-     * 次に入ったときは、本人の設定に戻っている。本人が /rp setting でそのアドオンを選び直したら、本人の選択が使われる。
+     * 次に入ったときは、本人の設定に戻っている。本人が /rpf setting でそのアドオンを選び直したら、本人の選択が使われる。
      *
      * @return 変えたら true。そのアドオンが無い・プレイヤーがオフラインなら false
      */
@@ -68,7 +68,7 @@ public interface ResourcePackFlowApi {
     boolean clearTemporaryAddons(Player player, boolean applyNow);
 
     /**
-     * 設定は変えずに、今の設定（本体と ON のアドオン）のパックを今すぐ送る。ログインしたときの設定には関係なく送る（/rp apply と同じ）。
+     * 設定は変えずに、今の設定（本体と ON のアドオン）のパックを今すぐ送る。ログインしたときの設定には関係なく送る（/rpf apply と同じ）。
      *
      * @return 送り始めたら true。パックがまだ作られていない・オフライン・配る URL が無いときは false
      */

@@ -100,7 +100,7 @@ class PackLoadMonitor(
                 builder.append("  ").reset()
                 builder.button(
                     "[アドオンをすべてOFFにして適用]", ChatColor.AQUA, "noaddons",
-                    "追加パックをすべてOFFにしてから、基本パックだけ読み込みます\n/rp setting でいつでもONに戻せます"
+                    "追加パックをすべてOFFにしてから、基本パックだけ読み込みます\n/rpf setting でいつでもONに戻せます"
                 )
             }
 
